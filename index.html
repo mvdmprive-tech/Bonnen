@@ -11,11 +11,11 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="description" content="Bonnen fotograferen, toelichten en als één PDF naar de accountant sturen. Alles blijft op je telefoon.">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="stylesheet" href="app.css">
   <title>Bonnen</title>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -212,5 +212,31 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p style="padding:2rem">Deze app heeft JavaScript nodig.</p></noscript>
+  <script>
+    // Opstartcontrole: start de app niet (bijvoorbeeld omdat bestanden ontbreken op de website),
+    // dan staat hier welke bestanden er niet zijn. Werkt ook als app.css of app.js ontbreekt.
+    setTimeout(async function () {
+      if (window.__bonnenStarted) return;
+      var files = ['app.css', 'app.js', 'db.js', 'imaging.js', 'ocr.js', 'parse.js', 'pdfin.js', 'pdfout.js', 'zip.js',
+        'sw.js', 'manifest.webmanifest', 'pdf-lib.min.js', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'tesseract.min.js',
+        'tesseract-worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'nld.traineddata.gz'];
+      var missing = [];
+      for (var i = 0; i < files.length; i++) {
+        try {
+          var r = await fetch(files[i], { method: 'HEAD', cache: 'no-store' });
+          if (!r.ok) missing.push(files[i]);
+        } catch (e) { missing.push(files[i]); }
+      }
+      if (window.__bonnenStarted) return;
+      var box = document.createElement('div');
+      box.id = 'boot-error';
+      box.setAttribute('role', 'alert');
+      box.setAttribute('style', 'position:fixed;left:12px;right:12px;top:12px;z-index:99;background:#fff3f3;color:#5a0d0d;border:2px solid #c0262d;border-radius:12px;padding:14px;font:16px/1.45 -apple-system,system-ui,sans-serif');
+      box.textContent = missing.length
+        ? 'De app start niet: deze bestanden ontbreken op de website: ' + missing.join(', ') + '. Upload alle bestanden uit de map opnieuw, in dezelfde map als index.html, en vernieuw de pagina na een paar minuten.'
+        : 'De app start niet. Vernieuw de pagina; helpt dat niet, open hem dan in Safari of Chrome.';
+      document.body.appendChild(box);
+    }, 8000);
+  </script>
 </body>
 </html>

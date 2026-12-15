@@ -27,7 +27,7 @@ Wil Helen de papieren bonnen na het scannen weggooien, stem dat dan af met de ac
 De app bestaat uit vaste bestanden en moet via https bereikbaar zijn. Gratis via GitHub Pages:
 
 1. Maak een gratis account op github.com en een nieuwe repository, bijvoorbeeld `bonnen`, met zichtbaarheid Public. GitHub Pages is gratis voor publieke repositories; er staan alleen programmabestanden in, nooit bonnen.
-2. Kies ‘Add file’ → ‘Upload files’ en sleep de inhoud van deze map erin: `index.html`, `sw.js`, `manifest.webmanifest` en de mappen `css`, `js`, `icons`, `vendor` en `licenties`. Kies ‘Commit changes’.
+2. Kies ‘Add file’ → ‘Upload files’ (of in een lege repository ‘uploading an existing file’). Selecteer alle bestanden uit deze map in één keer (Cmd+A op een Mac, Ctrl+A op Windows) en sleep ze erin, of kies ze via ‘choose your files’. Er zijn geen submappen: alle 33 bestanden horen naast `index.html`. Kies ‘Commit changes’.
 3. Ga naar Settings → Pages. Kies bij Source ‘Deploy from a branch’, branch `main`, map `/ (root)`, en klik op Save.
 4. Na een paar minuten staat de app op `https://<gebruikersnaam>.github.io/bonnen/`.
 
@@ -53,26 +53,30 @@ Alles blijft op de telefoon. De bonnen staan in de opslag van de app (IndexedDB)
 
 ## Technische opzet
 
+Alle bestanden staan bewust in één map, zodat uploaden via de browser niet mis kan gaan.
+
 | Bestand | Rol |
 |---|---|
-| `index.html`, `css/app.css` | Schermen en opmaak |
-| `js/app.js` | Lijst, bijsnijden, detailscherm, volgorde, export, opruimen, back-up |
-| `js/db.js` | Opslag in IndexedDB (stores `items`, `files`, `thumbs`, `settings`) |
-| `js/imaging.js` | Automatisch uitsnijden, draaien, grijstinten, wit papier, JPEG |
-| `js/ocr.js` | Tekstherkenning in een wachtrij (Tesseract.js, Nederlands) |
-| `js/parse.js` | Herkennen van datum, bedrag en winkel; kwartalen en opruimregel |
-| `js/pdfin.js` | PDF's inlezen, tonen en zo nodig verkleinen (pdf.js) |
-| `js/pdfout.js` | De PDF voor de accountant maken (pdf-lib) |
-| `js/zip.js` | Back-up als ZIP (zonder compressie) |
-| `sw.js` | Offline werken en updates |
-| `vendor/` | pdf-lib 1.17.1, pdf.js 6.5.438, Tesseract.js 7.0.0 met core 7.0.0 en de Nederlandse taaldata `4.0.0_best_int` |
-| `licenties/` | Licenties van deze bibliotheken (MIT en Apache 2.0) |
+| `index.html`, `app.css` | Schermen en opmaak; `index.html` meldt ook welke bestanden ontbreken als de app niet start |
+| `app.js` | Lijst, bijsnijden, detailscherm, volgorde, export, opruimen, back-up |
+| `db.js` | Opslag in IndexedDB (stores `items`, `files`, `thumbs`, `settings`) |
+| `imaging.js` | Automatisch uitsnijden, draaien, grijstinten, wit papier, JPEG |
+| `ocr.js` | Tekstherkenning in een wachtrij (Tesseract.js, Nederlands) |
+| `parse.js` | Herkennen van datum, bedrag en winkel; kwartalen en opruimregel |
+| `pdfin.js` | PDF's inlezen, tonen en zo nodig verkleinen (pdf.js) |
+| `pdfout.js` | De PDF voor de accountant maken (pdf-lib) |
+| `zip.js` | Back-up als ZIP (zonder compressie) |
+| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Offline werken, updates, installeren en het icoon |
+| `pdf-lib.min.js` | pdf-lib 1.17.1 |
+| `pdf.min.mjs`, `pdf.worker.min.mjs`, `*.wasm`, `*_nowasm_fallback.js` | pdf.js 6.5.438 |
+| `tesseract.min.js`, `tesseract-worker.min.js`, `tesseract-core-*.wasm.js`, `nld.traineddata.gz` | Tesseract.js 7.0.0 met core 7.0.0 en de Nederlandse taaldata `4.0.0_best_int` |
+| `LICENTIES.txt` | Licenties van deze bibliotheken (MIT en Apache 2.0) |
 
 Gegevens per bon (store `items`): `id`, `kind` (`image` of `pdf`), `date` (JJJJ-MM-DD), `supplier`, `amountCents`, `annotation` (maximaal 255 tekens), `text` (herkende tekst), `pos` (volgorde), `exportedAt`, `exportName` en een paar statusvelden. Het bestand zelf staat in `files`, een kleine voorvertoning in `thumbs`.
 
 Opruimregel: een bon blijft staan tot en met het derde kwartaal na het kwartaal van de bon (bij de standaardinstelling van 3). Een bon uit Q1 2027 kan dus vanaf 1 januari 2028 weg, en alleen als hij verstuurd is.
 
-Een nieuwe versie uitrollen: pas de bestanden aan, verhoog `VERSION` in `sw.js` (en voor de weergave in `js/app.js`) en upload. De app meldt dan ‘Er is een nieuwe versie’ met de knop ‘Vernieuwen’.
+Een nieuwe versie uitrollen: pas de bestanden aan, verhoog `VERSION` in `sw.js` (en voor de weergave in `app.js`) en upload. De app meldt dan ‘Er is een nieuwe versie’ met de knop ‘Vernieuwen’.
 
 Lokaal testen: start `python3 -m http.server 8000` in deze map en open `http://localhost:8000`.
 

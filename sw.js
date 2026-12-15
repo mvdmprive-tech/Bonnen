@@ -2,33 +2,33 @@
 // zonder internet werkt. Gegevens van bonnen komen hier niet langs; die staan in IndexedDB.
 // Nieuwe versie uitrollen: verhoog VERSION. De app toont dan een melding 'Vernieuwen'.
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = `bonnen-${VERSION}`;
 const CORE = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/app.css',
-  './js/app.js',
-  './js/db.js',
-  './js/imaging.js',
-  './js/ocr.js',
-  './js/parse.js',
-  './js/pdfin.js',
-  './js/pdfout.js',
-  './js/zip.js',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './vendor/pdf-lib.min.js',
-  './vendor/pdfjs/pdf.min.mjs',
-  './vendor/pdfjs/pdf.worker.min.mjs',
-  './vendor/tesseract/tesseract.min.js',
-  './vendor/tesseract/worker.min.js',
-  './vendor/tesseract-core/tesseract-core-simd-lstm.wasm.js',
-  './vendor/tesseract-core/tesseract-core-relaxedsimd-lstm.wasm.js',
-  './vendor/tessdata/nld.traineddata.gz',
+  './app.css',
+  './app.js',
+  './db.js',
+  './imaging.js',
+  './ocr.js',
+  './parse.js',
+  './pdfin.js',
+  './pdfout.js',
+  './zip.js',
+  './icon-180.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './pdf-lib.min.js',
+  './pdf.min.mjs',
+  './pdf.worker.min.mjs',
+  './tesseract.min.js',
+  './tesseract-worker.min.js',
+  './tesseract-core-simd-lstm.wasm.js',
+  './tesseract-core-relaxedsimd-lstm.wasm.js',
+  './nld.traineddata.gz',
 ];
 
 self.addEventListener('install', (event) => {
