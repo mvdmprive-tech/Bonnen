@@ -1,7 +1,7 @@
 {
-  "name": "Bonnen",
-  "short_name": "Bonnen",
-  "description": "Bonnen fotograferen, toelichten en als één PDF naar de accountant sturen. Alles blijft op je telefoon.",
+  "name": "J'es bonnen",
+  "short_name": "J'es bonnen",
+  "description": "Bonnen fotograferen, toelichten en met een btw- en kostenrapport naar de boekhouder sturen. Alles blijft op je telefoon.",
   "lang": "nl",
   "dir": "ltr",
   "start_url": "./",

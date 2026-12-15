@@ -3,14 +3,18 @@ import * as db from './db.js';
 import { detectCrop, freeCanvas, loadImage, renderOutput, renderPreview, rotateRect, canvasToBlob, enhance } from './imaging.js';
 import {
   detectAmount, detectDate, detectSupplier, expiryDate, fold, formatCents, fromISODate, isExpired,
-  nlDate, parseAmount, quarterIdxOfDate, quarterOf, toISODate,
+  nlDate, parseAmount, quarterIdxOfDate, quarterOf, suggestCategory, toISODate, vatFromText,
 } from './parse.js';
+import { CATEGORIES, buildReport, categoryOf, computeItem, effectiveVatMode } from './fiscaal.js';
 import { enqueueOcr, recognize, setOcrHandler } from './ocr.js';
 import { ZipWriter, readZip } from './zip.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const MAX_NOTE = 255;
-const DEFAULTS = { retention: 3, grayscale: true, overview: true, name: '', installTipDismissed: false, lastBackup: null };
+const DEFAULTS = {
+  retention: 3, grayscale: true, overview: true, name: '', installTipDismissed: false, lastBackup: null,
+  btwStatus: 'plichtig', rechtsvorm: 'ib', auto: '',
+};
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -83,6 +87,23 @@ function quarterFromIdx(idx) {
 
 function isStandalone() {
   return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function fiscalSettings() {
+  const s = state.settings;
+  return { btwStatus: s.btwStatus || 'plichtig', rechtsvorm: s.rechtsvorm || 'ib', auto: s.auto || '' };
+}
+
+function retentionQuarters() {
+  const n = Number(state.settings.retention);
+  return Number.isFinite(n) && n >= 0 ? n : 3;
+}
+
+function capitalize(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+
+/** Datum en tijd voor in een bestandsnaam: 2026-12-15 1752 */
+function fileStamp(d = new Date()) {
+  return `${toISODate(d)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function sortItems() {
@@ -243,6 +264,14 @@ function newItem(fields) {
     bytes: 0,
     exportedAt: null,
     exportName: null,
+    category: '',
+    categorySource: '',
+    vatMode: '',
+    vatModeSource: '',
+    vat21Cents: null,
+    vat9Cents: null,
+    businessPct: 100,
+    vatDeductOverride: null,
     ...fields,
   };
   it.pos = posForDate(it.date, it.id);
@@ -274,6 +303,23 @@ async function thumbUrl(id) {
   return url;
 }
 
+/** Btw-tarief en categorie uit de herkende tekst, zonder handmatige keuzes te overschrijven. */
+function applyTextHints(it) {
+  if (it.vatModeSource !== 'manual') {
+    const v = vatFromText(it.text, it.amountCents);
+    if (v) {
+      it.vatMode = v.vatMode;
+      it.vat21Cents = v.vat21Cents ?? null;
+      it.vat9Cents = v.vat9Cents ?? null;
+      it.vatModeSource = 'ocr';
+    }
+  }
+  if (!it.category) {
+    const c = suggestCategory(`${it.supplier || ''}\n${it.text || ''}`);
+    if (c) { it.category = c; it.categorySource = 'ocr'; }
+  }
+}
+
 function guessFileDate(file) {
   const today = new Date();
   const d = file && file.lastModified ? new Date(file.lastModified) : null;
@@ -294,6 +340,7 @@ function haystack(it) {
     it.kind === 'pdf' ? 'pdf factuur' : 'bon foto',
     it.exportedAt ? 'verstuurd' : 'niet verstuurd',
     it.annotation ? '' : 'zonder toelichting',
+    it.category ? categoryOf(it).label : 'zonder categorie',
   ].join('\n'));
 }
 
@@ -301,6 +348,7 @@ function visibleItems() {
   let list = state.items;
   if (state.filter === 'nonote') list = list.filter((i) => !i.annotation);
   if (state.filter === 'unsent') list = list.filter((i) => !i.exportedAt);
+  if (state.filter === 'nocat') list = list.filter((i) => !i.category);
   const q = fold(state.query).trim();
   if (!q) return list;
   const terms = q.split(/\s+/);
@@ -316,12 +364,13 @@ function renderChips() {
   const counts = {
     nonote: state.items.filter((i) => !i.annotation).length,
     unsent: state.items.filter((i) => !i.exportedAt).length,
+    nocat: state.items.filter((i) => !i.category).length,
   };
   document.querySelectorAll('.chip').forEach((c) => {
     const f = c.dataset.filter;
     c.classList.toggle('on', state.filter === f);
     c.setAttribute('aria-pressed', state.filter === f ? 'true' : 'false');
-    const label = f === 'nonote' ? 'Zonder toelichting' : 'Niet verstuurd';
+    const label = { nonote: 'Zonder toelichting', unsent: 'Niet verstuurd', nocat: 'Zonder categorie' }[f];
     c.textContent = label;
     const n = el('span', 'n', String(counts[f]));
     c.append(n);
@@ -395,6 +444,7 @@ function rowFor(it, reorder, isFirst, isLast) {
   l1.append(el('span', 'supplier', it.supplier || (it.kind === 'pdf' ? 'PDF-factuur' : '')));
   const l2 = el('div', `l2${it.annotation ? '' : ' muted'}`, it.annotation || 'Nog geen toelichting');
   const badges = el('div', 'badges');
+  if (it.category) badges.append(el('span', 'badge cat', categoryOf(it).label));
   if (it.exportedAt) badges.append(el('span', 'badge ok', 'Verstuurd'));
   if (it.kind === 'pdf') badges.append(el('span', 'badge', it.pages > 1 ? `PDF · ${it.pages} p.` : 'PDF'));
   if (it.ocrStatus === 'pending') badges.append(el('span', 'badge busy', state.ocrActive === it.id ? 'Tekst lezen…' : 'Wacht op lezen'));
@@ -444,7 +494,7 @@ function flashRow(id) {
 // ---------- meldingen bovenaan ----------
 
 function retentionStatus() {
-  const R = Number(state.settings.retention) || 3;
+  const R = retentionQuarters();
   const now = new Date();
   const expired = [];
   const expiredUnsent = [];
@@ -596,6 +646,7 @@ async function addPdf(file) {
       height: Math.round(info.pageHeight),
       sourceName: file.name || '',
     });
+    if (hasText) applyTextHints(it);
     await db.addRecord(it, { type: 'application/pdf', data: info.data }, { type: 'image/jpeg', data: thumb });
     insertItem(it);
     if (!hasText) enqueueOcr(it.id);
@@ -757,6 +808,7 @@ setOcrHandler(async (id) => {
       const a = detectAmount(cur.text);
       if (a != null) { cur.amountCents = a; changed.push(`€ ${formatCents(a)}`); }
     }
+    applyTextHints(cur);
     await saveItem(cur);
     sortItems();
   } catch (e) {
@@ -808,7 +860,69 @@ function fillDetail(it) {
   $('f-hint').textContent = dateHint(it);
   fillDetailStatus(it);
   fillDetailText(it);
+  fillDetailFiscal(it);
   $('detail-title').textContent = it.kind === 'pdf' ? 'Factuur' : 'Bon';
+}
+
+function fillCategoryOptions() {
+  const sel = $('f-category');
+  if (sel.options.length > 1) return;
+  for (const c of CATEGORIES) {
+    const o = el('option', null, c.label);
+    o.value = c.id;
+    sel.append(o);
+  }
+}
+
+function fillDetailFiscal(it) {
+  fillCategoryOptions();
+  const active = document.activeElement;
+  if (active !== $('f-category')) $('f-category').value = it.category || '';
+  $('f-cat-hint').textContent = it.category && it.categorySource === 'ocr' ? 'Voorgesteld op basis van de bon. Klopt het niet? Kies een andere.' : '';
+  const mode = effectiveVatMode(it);
+  document.querySelectorAll('input[name="vatmode"]').forEach((r) => { r.checked = r.value === mode; });
+  $('f-mixed').hidden = mode !== 'mixed';
+  if (mode === 'mixed') {
+    if (active !== $('f-vat21')) $('f-vat21').value = it.vat21Cents != null ? formatCents(it.vat21Cents) : '';
+    if (active !== $('f-vat9')) $('f-vat9').value = it.vat9Cents != null ? formatCents(it.vat9Cents) : '';
+  }
+  const share = String(Number.isFinite(it.businessPct) ? it.businessPct : 100);
+  const sel = $('f-share');
+  if (![...sel.options].some((o) => o.value === share)) {
+    const o = el('option', null, `${share}%`);
+    o.value = share;
+    sel.append(o);
+  }
+  sel.value = share;
+  renderCalc(it);
+}
+
+function renderCalc(it) {
+  const s = fiscalSettings();
+  const r = computeItem(it, s);
+  const box = $('f-calc');
+  box.textContent = '';
+  const ok = $('f-vatok');
+  ok.checked = !!(r.ok ? r.vatOk : computeItem({ ...it, amountCents: 0 }, s).vatOk);
+  ok.disabled = s.btwStatus !== 'plichtig';
+  if (!r.ok) {
+    box.append(el('span', 'why', 'Vul het bedrag in, dan rekent de app de btw en het aftrekbare deel uit.'));
+    return;
+  }
+  const l1 = el('div');
+  l1.append('Btw ', el('b', null, `€ ${formatCents(r.vatTotal)}`), ' · terug te vragen ', el('b', null, `€ ${formatCents(r.reclaim)}`));
+  box.append(l1);
+  if (r.vatWhy) box.append(el('div', 'why', `${capitalize(r.vatWhy)}.`));
+  const l2 = el('div');
+  if (r.isAsset) l2.append('Investering ', el('b', null, `€ ${formatCents(r.asset)}`), ': de boekhouder schrijft dit af');
+  else l2.append('Fiscaal aftrekbaar ', el('b', null, `€ ${formatCents(r.deductible)}`));
+  box.append(l2);
+  if (r.pctWhy) box.append(el('div', 'why', `${capitalize(r.pctWhy)}.`));
+  for (const n of r.notes) {
+    if (n.startsWith('Bedrijfsmiddel')) continue;
+    box.append(el('div', 'why', n));
+  }
+  if (it.category === 'auto' && s.auto === 'prive') box.append(el('div', 'why', 'Zet het zakelijke deel op het percentage zakelijke kilometers (woon-werk telt voor de btw als privé).'));
 }
 
 function fillDetailText(it) {
@@ -845,6 +959,7 @@ function refreshDetailAfterOcr(id) {
   if (active !== $('f-amount') && !$('f-amount').value && it.amountCents != null) $('f-amount').value = formatCents(it.amountCents);
   $('f-hint').textContent = dateHint(it);
   fillDetailText(it);
+  fillDetailFiscal(it);
 }
 
 function updateCounter() {
@@ -946,6 +1061,59 @@ function wireDetail() {
       $('f-amount').value = formatCents(c);
     }
     it.amountManual = true;
+    renderCalc(it);
+    scheduleSave(it);
+  });
+  $('f-category').addEventListener('change', () => {
+    const it = currentDetail();
+    if (!it) return;
+    it.category = $('f-category').value;
+    it.categorySource = 'manual';
+    fillDetailFiscal(it);
+    scheduleSave(it);
+  });
+  document.querySelectorAll('input[name="vatmode"]').forEach((radio) => radio.addEventListener('change', () => {
+    const it = currentDetail();
+    if (!it || !radio.checked) return;
+    const before = computeItem(it, fiscalSettings());
+    it.vatMode = radio.value;
+    it.vatModeSource = 'manual';
+    if (radio.value === 'mixed' && it.vat21Cents == null && it.vat9Cents == null) {
+      it.vat21Cents = before.vat21 || 0;
+      it.vat9Cents = before.vat9 || 0;
+    }
+    fillDetailFiscal(it);
+    scheduleSave(it);
+  }));
+  for (const [id, key] of [['f-vat21', 'vat21Cents'], ['f-vat9', 'vat9Cents']]) {
+    $(id).addEventListener('change', () => {
+      const it = currentDetail();
+      if (!it) return;
+      const raw = $(id).value.trim();
+      const c = raw ? parseAmount(raw) : 0;
+      if (c == null) { toast('Dat bedrag begrijp ik niet. Gebruik bijvoorbeeld 1,71'); return; }
+      it[key] = c;
+      it.vatModeSource = 'manual';
+      $(id).value = formatCents(c);
+      renderCalc(it);
+      scheduleSave(it);
+    });
+  }
+  $('f-share').addEventListener('change', () => {
+    const it = currentDetail();
+    if (!it) return;
+    const n = Number($('f-share').value);
+    it.businessPct = Number.isFinite(n) ? n : 100;
+    renderCalc(it);
+    scheduleSave(it);
+  });
+  $('f-vatok').addEventListener('change', () => {
+    const it = currentDetail();
+    if (!it) return;
+    const rule = computeItem({ ...it, amountCents: it.amountCents ?? 0, vatDeductOverride: null }, fiscalSettings()).ruleVatOk;
+    const want = $('f-vatok').checked;
+    it.vatDeductOverride = want === rule ? null : want;
+    renderCalc(it);
     scheduleSave(it);
   });
   $('f-date').addEventListener('change', async () => {
@@ -1005,33 +1173,40 @@ function currentSelection() {
   const mode = document.querySelector('input[name="sel"]:checked')?.value || 'unsent';
   let list = state.items;
   let title = 'Bonnen';
-  let fileName = 'Bonnen';
   const today = toISODate(new Date());
+  let period = '';
   if (mode === 'unsent') {
     list = list.filter((i) => !i.exportedAt);
     title = `Bonnen nog niet verstuurd (t/m ${nlDate(today)})`;
-    fileName = `Bonnen ${today}`;
   } else if (mode === 'quarter') {
     const key = $('sel-quarter').value;
     list = list.filter((i) => quarterOf(i.date)?.key === key);
     const [y, q] = key.split('-Q');
     title = `Bonnen ${q}e kwartaal ${y}`;
-    fileName = `Bonnen ${key}`;
+    period = key;
   } else if (mode === 'month') {
     const key = $('sel-month').value;
     list = list.filter((i) => (i.date || '').slice(0, 7) === key);
     const d = fromISODate(`${key}-01`);
     title = `Bonnen ${d ? fmtMonth.format(d) : key}`;
-    fileName = `Bonnen ${key}`;
+    period = key;
   } else if (mode === 'range') {
     let from = $('sel-from').value;
     let to = $('sel-to').value;
     if (from && to && from > to) [from, to] = [to, from];
     list = list.filter((i) => (!from || i.date >= from) && (!to || i.date <= to));
     title = `Bonnen ${from ? nlDate(from) : 'begin'} t/m ${to ? nlDate(to) : nlDate(today)}`;
-    fileName = `Bonnen ${from || 'begin'} tot ${to || today}`;
+    period = `${from || 'begin'} tot ${to || today}`;
   }
-  return { mode, list: exportOrder(list), title, fileName: `${fileName.replace(/[^\p{L}\p{N} ._-]/gu, '')}.pdf` };
+  const clean = (t) => t.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim();
+  const stamp = fileStamp();
+  return {
+    mode,
+    list: exportOrder(list),
+    title,
+    fileName: `${clean(['Bonnen', period, stamp].filter(Boolean).join(' '))}.pdf`,
+    xlsxName: `${clean(['Btw-rapport', period, stamp].filter(Boolean).join(' '))}.xlsx`,
+  };
 }
 
 function fillExportOptions() {
@@ -1092,6 +1267,33 @@ function updateExportSummary() {
   if (sent) warns.push(`${plural(sent, 'bon is', 'bonnen zijn')} al eerder verstuurd.`);
   $('export-warn').textContent = warns.join(' ');
   $('btn-make').disabled = !list.length;
+  renderExportReport(list);
+}
+
+function renderExportReport(list) {
+  const rep = buildReport(list, fiscalSettings());
+  const t = rep.totals;
+  $('rep-vat').textContent = `€ ${formatCents(t.reclaim)}`;
+  const parts = [];
+  if (rep.rate[21].reclaim) parts.push(`21%: € ${formatCents(rep.rate[21].reclaim)}`);
+  if (rep.rate[9].reclaim) parts.push(`9%: € ${formatCents(rep.rate[9].reclaim)}`);
+  $('rep-vat-split').textContent = parts.join(' · ');
+  $('rep-cost').textContent = `€ ${formatCents(t.deductible)}`;
+  $('rep-asset').textContent = t.asset ? `Plus € ${formatCents(t.asset)} aan investeringen (afschrijven)` : '';
+  const tb = $('rep-cats');
+  tb.textContent = '';
+  for (const c of rep.categories) {
+    const tr = el('tr');
+    tr.append(el('td', null, `${c.label} (${c.count})`), el('td', null, `€ ${formatCents(c.reclaim)}`), el('td', null, c.onlyAssets ? 'afschrijven' : `€ ${formatCents(c.deductible)}`));
+    tb.append(tr);
+  }
+  if (rep.categories.length > 1) {
+    const tr = el('tr', 'total');
+    tr.append(el('td', null, 'Totaal'), el('td', null, `€ ${formatCents(t.reclaim)}`), el('td', null, `€ ${formatCents(t.deductible)}`));
+    tb.append(tr);
+  }
+  $('rep-warn').textContent = rep.warnings.join(' ');
+  return rep;
 }
 
 function openExport() {
@@ -1122,7 +1324,8 @@ async function makeExport() {
   await flushSave();
   busy(`PDF maken… 0 van ${sel.list.length}`);
   try {
-    const { buildBundle } = await import('./pdfout.js');
+    const [{ buildBundle }, { buildReportWorkbook }] = await Promise.all([import('./pdfout.js'), import('./rapport.js')]);
+    const report = buildReport(sel.list, fiscalSettings());
     const name = (state.settings.name || '').trim();
     const subtitle = [name, plural(sel.list.length, 'bon', 'bonnen'), `gemaakt op ${nlDate(toISODate(new Date()))}`].filter(Boolean).join('  ·  ');
     const { bytes, pages } = await buildBundle(sel.list, (id) => db.getFile(id), {
@@ -1131,12 +1334,17 @@ async function makeExport() {
       author: name,
       overview: $('opt-overview').checked,
       rasterize: rasterizeForExport,
+      report,
       onProgress: (i, n) => busy(`PDF maken… ${i} van ${n}`),
     });
+    busy('Excel-rapport maken…');
     const blob = new Blob([bytes], { type: 'application/pdf' });
-    state.exportResult = { blob, name: sel.fileName, ids: sel.list.map((i) => i.id), pages };
+    const xlsx = buildReportWorkbook(report, { title: sel.title, name, createdAt: new Date() });
+    state.exportResult = { blob, name: sel.fileName, xlsx, xlsxName: sel.xlsxName, ids: sel.list.map((i) => i.id), pages };
     $('res-name').textContent = sel.fileName;
-    $('res-meta').textContent = `${plural(sel.list.length, 'bon', 'bonnen')} · ${plural(pages, 'pagina', "pagina's")} · ${formatBytes(blob.size)}`;
+    $('res-meta').textContent = `PDF · ${plural(sel.list.length, 'bon', 'bonnen')} · ${plural(pages, 'pagina', "pagina's")} · ${formatBytes(blob.size)}`;
+    $('res-xlsx-name').textContent = sel.xlsxName;
+    $('res-xlsx-meta').textContent = `Excel · btw € ${formatCents(report.totals.reclaim)} terug · aftrekbaar € ${formatCents(report.totals.deductible)} · ${formatBytes(xlsx.size)}`;
     const allSent = sel.list.every((i) => i.exportedAt);
     $('btn-mark').disabled = allSent;
     $('btn-mark').textContent = allSent ? 'Al gemarkeerd als verstuurd' : `Markeer ${plural(sel.list.length, 'bon', 'bonnen')} als verstuurd`;
@@ -1162,18 +1370,24 @@ function downloadBlob(blob, name) {
 
 /** Deelmenu (Mail, Bewaar in Bestanden, …) of, als dat niet kan, downloaden. */
 async function shareOrDownload(blob, name, type) {
-  const file = new File([blob], name, { type });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  return shareFiles([{ blob, name, type }]);
+}
+
+async function shareFiles(list) {
+  const files = list.map((f) => new File([f.blob], f.name, { type: f.type }));
+  if (navigator.canShare && navigator.canShare({ files })) {
     try {
-      await navigator.share({ files: [file], title: name });
+      await navigator.share({ files, title: list.map((f) => f.name).join(', ') });
       return true;
     } catch (e) {
       if (e && e.name === 'AbortError') return false;
     }
   }
-  downloadBlob(blob, name);
+  list.forEach((f, i) => setTimeout(() => downloadBlob(f.blob, f.name), i * 400));
   return true;
 }
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 async function markExported() {
   const r = state.exportResult;
@@ -1207,7 +1421,15 @@ function wireExport() {
   $('btn-make').onclick = makeExport;
   $('btn-share').onclick = async () => {
     const r = state.exportResult;
+    if (r) await shareFiles([{ blob: r.blob, name: r.name, type: 'application/pdf' }, { blob: r.xlsx, name: r.xlsxName, type: XLSX_TYPE }]);
+  };
+  $('btn-share-pdf').onclick = async () => {
+    const r = state.exportResult;
     if (r) await shareOrDownload(r.blob, r.name, 'application/pdf');
+  };
+  $('btn-share-xlsx').onclick = async () => {
+    const r = state.exportResult;
+    if (r) await shareOrDownload(r.xlsx, r.xlsxName, XLSX_TYPE);
   };
   $('btn-mark').onclick = markExported;
 }
@@ -1219,7 +1441,13 @@ async function fillSettings() {
   $('s-name').value = s.name || '';
   $('s-gray').checked = !!s.grayscale;
   $('s-overview').checked = !!s.overview;
-  $('s-retention').value = String(s.retention || 3);
+  $('s-retention').value = String(retentionQuarters());
+  $('s-btw').value = s.btwStatus || 'plichtig';
+  $('s-rechtsvorm').value = s.rechtsvorm || 'ib';
+  $('s-auto').value = s.auto || '';
+  const sentCount = state.items.filter((i) => i.exportedAt).length;
+  $('s-purge-sent').textContent = `Verstuurde bonnen nu verwijderen (${sentCount})`;
+  $('s-purge-sent').disabled = !sentCount;
   fillRetentionHint();
   const bytes = state.items.reduce((a, i) => a + (i.bytes || 0), 0);
   let txt = `${plural(state.items.length, 'bon', 'bonnen')} · ${formatBytes(bytes)}`;
@@ -1236,7 +1464,8 @@ async function fillSettings() {
 }
 
 function fillRetentionHint() {
-  const R = Number($('s-retention').value) || 3;
+  const nR = Number($('s-retention').value);
+  const R = Number.isFinite(nR) && nR >= 0 ? nR : 3;
   const now = new Date();
   const q = quarterFromIdx(quarterIdxOfDate(now));
   const until = quarterFromIdx(q.idx + R);
@@ -1347,10 +1576,26 @@ function wireSettings() {
   $('s-gray').addEventListener('change', () => setSetting('grayscale', $('s-gray').checked));
   $('s-overview').addEventListener('change', () => setSetting('overview', $('s-overview').checked));
   $('s-retention').addEventListener('change', async () => {
-    await setSetting('retention', Number($('s-retention').value) || 3);
+    const n = Number($('s-retention').value);
+    await setSetting('retention', Number.isFinite(n) && n >= 0 ? n : 3);
     fillRetentionHint();
     renderBanners();
   });
+  $('s-btw').addEventListener('change', () => setSetting('btwStatus', $('s-btw').value));
+  $('s-rechtsvorm').addEventListener('change', () => setSetting('rechtsvorm', $('s-rechtsvorm').value));
+  $('s-auto').addEventListener('change', () => setSetting('auto', $('s-auto').value));
+  $('s-purge-sent').onclick = async () => {
+    const sent = state.items.filter((i) => i.exportedAt);
+    if (!sent.length) return;
+    const ok = await ask(`${plural(sent.length, 'verstuurde bon', 'verstuurde bonnen')} nu uit de app verwijderen?\n\nDe PDF's en Excel-bestanden die je hebt bewaard blijven je bewijs. Dit kan niet ongedaan worden gemaakt.`, { ok: 'Verwijderen', danger: true });
+    if (!ok) return;
+    const ids = sent.map((i) => i.id);
+    await db.deleteRecords(ids);
+    removeFromState(ids);
+    fillSettings();
+    render();
+    toast(`${plural(ids.length, 'bon', 'bonnen')} verwijderd`);
+  };
   $('s-backup').onclick = makeBackup;
   $('s-backup-share').onclick = shareBackup;
   $('s-restore').onclick = () => $('file-restore').click();

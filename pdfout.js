@@ -4,6 +4,7 @@
 // zodat het bestand klein blijft.
 
 import { nlDate, formatCents } from './parse.js';
+import { categoryOf, pctLabel } from './fiscaal.js';
 
 // Alle bestanden van de app staan in één map.
 const VENDOR = new URL('./', import.meta.url).href;
@@ -119,26 +120,117 @@ function headerFor(item, n, total, pageInfo) {
   const parts = [`Bon ${n} van ${total}${pageInfo ? ` (${pageInfo})` : ''}`];
   if (item.date) parts.push(nlDate(item.date));
   if (item.supplier) parts.push(item.supplier);
+  if (item.category) parts.push(categoryOf(item).label);
   return { left: parts.join('  ·  '), right: item.amountCents != null ? `€ ${formatCents(item.amountCents)}` : '' };
 }
 
-function drawOverview(doc, fonts, items, { title, subtitle }) {
+const money = (c) => `€ ${formatCents(c)}`;
+const MODE_SHORT = { 21: '21%', 9: '9%', 0: '0%', mixed: 'gem.' };
+
+/** Kleine tabel; eerste kolom links, de rest rechts uitgelijnd. Geeft de nieuwe y terug. */
+function drawMiniTable(page, fonts, y, head, rows, widths, { boldLast = false } = {}) {
+  const { rgb } = window.PDFLib;
+  const size = 8.8;
+  const lh = 13;
+  const cellX = (i) => M + widths.slice(0, i).reduce((a, b) => a + b, 0);
+  const put = (text, i, yy, font, sz, color) => {
+    const t = fitText(text, font, sz, widths[i] - 6);
+    const w = font.widthOfTextAtSize(t, sz);
+    const x = i === 0 ? cellX(i) : cellX(i) + widths[i] - w;
+    page.drawText(t, { x, y: yy, size: sz, font, color });
+  };
+  head.forEach((h, i) => put(h, i, y, fonts.bold, 8, rgb(0.35, 0.35, 0.35)));
+  page.drawLine({ start: { x: M, y: y - 4 }, end: { x: M + widths.reduce((a, b) => a + b, 0), y: y - 4 }, thickness: 0.7, color: rgb(0.65, 0.65, 0.65) });
+  y -= lh + 2;
+  rows.forEach((row, ri) => {
+    const last = boldLast && ri === rows.length - 1;
+    if (last) page.drawLine({ start: { x: M, y: y + 9.5 }, end: { x: M + widths.reduce((a, b) => a + b, 0), y: y + 9.5 }, thickness: 0.6, color: rgb(0.45, 0.45, 0.45) });
+    row.forEach((c, i) => put(c, i, y, last ? fonts.bold : fonts.regular, size, rgb(0.08, 0.08, 0.08)));
+    y -= lh;
+  });
+  return y;
+}
+
+/** Het rapport bovenaan de overzichtspagina. Geeft de nieuwe y terug. */
+function drawReportBlock(page, fonts, y, report) {
+  const { rgb } = window.PDFLib;
+  const [W] = A4;
+  const t = report.totals;
+  const lines = [
+    ['Terug te vragen btw (voorbelasting)', money(t.reclaim), true],
+    ['Fiscaal aftrekbare kosten', money(t.deductible), true],
+  ];
+  if (t.asset) lines.push(['Investeringen (afschrijven, niet in de kosten)', money(t.asset), false]);
+  const boxH = 14 + lines.length * 17;
+  page.drawRectangle({ x: M, y: y - boxH, width: W - 2 * M, height: boxH, color: rgb(0.89, 0.95, 0.94) });
+  let yy = y - 19;
+  for (const [label, value, strong] of lines) {
+    page.drawText(sanitize(label), { x: M + 10, y: yy, size: 11, font: strong ? fonts.bold : fonts.regular, color: rgb(0.08, 0.08, 0.08) });
+    const v = sanitize(value);
+    const f = strong ? fonts.bold : fonts.regular;
+    page.drawText(v, { x: W - M - 10 - f.widthOfTextAtSize(v, 12), y: yy, size: 12, font: f, color: rgb(0.05, 0.05, 0.05) });
+    yy -= 17;
+  }
+  y -= boxH + 20;
+  const r = report.rate;
+  y = drawMiniTable(page, fonts, y, ['Btw-tarief', 'Grondslag excl. btw', 'Btw', 'Terug te vragen'], [
+    ['21%', money(r[21].net), money(r[21].vat), money(r[21].reclaim)],
+    ['9%', money(r[9].net), money(r[9].vat), money(r[9].reclaim)],
+    ['0% / geen btw', money(r[0].net), '-', '-'],
+  ], [190, 120, 100, 117]);
+  y -= 12;
+  const rows = report.categories.map((c) => [
+    c.label, money(c.total), money(c.reclaim), c.onlyAssets ? 'afschrijven' : money(c.deductible), c.onlyAssets ? '-' : pctLabel(c.pct),
+  ]);
+  rows.push(['Totaal', money(t.total), money(t.reclaim), money(t.deductible), '']);
+  y = drawMiniTable(page, fonts, y, ['Kosten per categorie', 'Bedrag incl. btw', 'Btw terug', 'Fiscaal aftrekbaar', 'Aftrekbaar'], rows, [190, 95, 85, 100, 57], { boldLast: true });
+  y -= 10;
+  for (const w of report.warnings) {
+    for (const ln of wrapText(`Let op: ${w}`, fonts.bold, 8.5, W - 2 * M)) {
+      page.drawText(ln, { x: M, y, size: 8.5, font: fonts.bold, color: rgb(0.55, 0.32, 0) });
+      y -= 11;
+    }
+  }
+  y -= 3;
+  for (const a of report.assumptions) {
+    for (const ln of wrapText(a, fonts.regular, 7.8, W - 2 * M)) {
+      page.drawText(ln, { x: M, y, size: 7.8, font: fonts.regular, color: rgb(0.4, 0.4, 0.4) });
+      y -= 10;
+    }
+  }
+  return y - 14;
+}
+
+function drawOverview(doc, fonts, items, { title, subtitle, report }) {
   const { rgb } = window.PDFLib;
   const [W, H] = A4;
   const cols = [
-    { key: 'nr', label: 'Nr', w: 24, align: 'right' },
-    { key: 'date', label: 'Datum', w: 62 },
-    { key: 'supplier', label: 'Winkel / leverancier', w: 132 },
-    { key: 'amount', label: 'Bedrag', w: 62, align: 'right' },
+    { key: 'nr', label: 'Nr', w: 18, align: 'right' },
+    { key: 'date', label: 'Datum', w: 50 },
+    { key: 'supplier', label: 'Winkel / leverancier', w: 98 },
+    { key: 'cat', label: 'Categorie', w: 92 },
+    { key: 'vat', label: 'Btw', w: 28 },
+    { key: 'amount', label: 'Bedrag', w: 52, align: 'right' },
     { key: 'note', label: 'Toelichting', w: 0 },
   ];
-  const gap = 8;
+  const gap = 7;
   const fixed = cols.reduce((a, c) => a + c.w, 0) + gap * (cols.length - 1);
   cols[cols.length - 1].w = W - 2 * M - fixed;
-  const size = 9;
-  const lh = 11.5;
+  const size = 8.6;
+  const lh = 11;
   let page = null;
   let y = 0;
+  const tableHead = () => {
+    let x = M;
+    for (const c of cols) {
+      const t = sanitize(c.label);
+      const tw = fonts.bold.widthOfTextAtSize(t, 8);
+      page.drawText(t, { x: c.align === 'right' ? x + c.w - tw : x, y, size: 8, font: fonts.bold, color: rgb(0.3, 0.3, 0.3) });
+      x += c.w + gap;
+    }
+    page.drawLine({ start: { x: M, y: y - 5 }, end: { x: W - M, y: y - 5 }, thickness: 0.8, color: rgb(0.6, 0.6, 0.6) });
+    y -= 17;
+  };
   const newPage = (first) => {
     page = doc.addPage(A4);
     y = H - M;
@@ -147,30 +239,31 @@ function drawOverview(doc, fonts, items, { title, subtitle }) {
       y -= 32;
       if (subtitle) {
         page.drawText(fitText(subtitle, fonts.regular, 10, W - 2 * M), { x: M, y, size: 10, font: fonts.regular, color: rgb(0.35, 0.35, 0.35) });
-        y -= 22;
+        y -= 18;
+      }
+      if (report) {
+        y = drawReportBlock(page, fonts, y, report);
+        if (y < M + 120) { page = doc.addPage(A4); y = H - M - 10; }
+        page.drawText('Bonnen', { x: M, y, size: 11, font: fonts.bold, color: rgb(0.1, 0.1, 0.1) });
+        y -= 18;
       }
     } else {
       page.drawText(fitText(`${title} (vervolg)`, fonts.bold, 11, W - 2 * M), { x: M, y: y - 9, size: 11, font: fonts.bold });
       y -= 26;
     }
-    let x = M;
-    for (const c of cols) {
-      const t = sanitize(c.label);
-      const tw = fonts.bold.widthOfTextAtSize(t, 8.5);
-      page.drawText(t, { x: c.align === 'right' ? x + c.w - tw : x, y, size: 8.5, font: fonts.bold, color: rgb(0.3, 0.3, 0.3) });
-      x += c.w + gap;
-    }
-    page.drawLine({ start: { x: M, y: y - 5 }, end: { x: W - M, y: y - 5 }, thickness: 0.8, color: rgb(0.6, 0.6, 0.6) });
-    y -= 18;
+    tableHead();
   };
   newPage(true);
   items.forEach((it, i) => {
+    const r = report ? report.rows[i].r : null;
     const cells = {
       nr: [String(i + 1)],
-      date: [nlDate(it.date) || '—'],
-      supplier: wrapText(it.supplier || '—', fonts.regular, size, cols[2].w, 2),
-      amount: [it.amountCents != null ? formatCents(it.amountCents) : '—'],
-      note: wrapText(it.annotation || '—', fonts.regular, size, cols[4].w, 3),
+      date: [nlDate(it.date) || '-'],
+      supplier: wrapText(it.supplier || '-', fonts.regular, size, cols[2].w, 2),
+      cat: wrapText(it.category ? categoryOf(it).label : '-', fonts.regular, size, cols[3].w, 2),
+      vat: [r ? (MODE_SHORT[r.mode] || '') : ''],
+      amount: [it.amountCents != null ? formatCents(it.amountCents) : '-'],
+      note: wrapText(it.annotation || '-', fonts.regular, size, cols[6].w, 3),
     };
     const rows = Math.max(...Object.values(cells).map((v) => v.length));
     const rowH = rows * lh + 6;
@@ -185,7 +278,7 @@ function drawOverview(doc, fonts, items, { title, subtitle }) {
       x += c.w + gap;
     }
     const lastBaseline = y - (rows - 1) * lh;
-    page.drawLine({ start: { x: M, y: lastBaseline - 6.5 }, end: { x: W - M, y: lastBaseline - 6.5 }, thickness: 0.4, color: rgb(0.86, 0.86, 0.86) });
+    page.drawLine({ start: { x: M, y: lastBaseline - 6 }, end: { x: W - M, y: lastBaseline - 6 }, thickness: 0.4, color: rgb(0.86, 0.86, 0.86) });
     y -= rowH;
   });
 }
@@ -242,7 +335,7 @@ async function placeImagePage(doc, fonts, item, jpegBytes, n, total, pageInfo = 
  * @param {Array} items  bonnen in de gewenste volgorde
  * @param {(id) => Promise<{type, data: ArrayBuffer}>} getFile
  */
-export async function buildBundle(items, getFile, { title, subtitle, author, overview = true, onProgress, rasterize } = {}) {
+export async function buildBundle(items, getFile, { title, subtitle, author, overview = true, onProgress, rasterize, report = null } = {}) {
   const PDFLib = await loadPdfLib();
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
   const doc = await PDFDocument.create();
@@ -259,7 +352,7 @@ export async function buildBundle(items, getFile, { title, subtitle, author, ove
     regular: await doc.embedFont(StandardFonts.Helvetica),
     bold: await doc.embedFont(StandardFonts.HelveticaBold),
   };
-  if (overview) drawOverview(doc, fonts, items, { title: title || 'Bonnen', subtitle });
+  if (overview) drawOverview(doc, fonts, items, { title: title || 'Bonnen', subtitle, report });
 
   const total = items.length;
   for (let i = 0; i < items.length; i++) {

@@ -2,7 +2,7 @@
 // zonder internet werkt. Gegevens van bonnen komen hier niet langs; die staan in IndexedDB.
 // Nieuwe versie uitrollen: verhoog VERSION. De app toont dan een melding 'Vernieuwen'.
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const CACHE = `bonnen-${VERSION}`;
 const CORE = [
   './',
@@ -17,6 +17,9 @@ const CORE = [
   './pdfin.js',
   './pdfout.js',
   './zip.js',
+  './fiscaal.js',
+  './xlsx.js',
+  './rapport.js',
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',

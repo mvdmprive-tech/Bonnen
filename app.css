@@ -499,3 +499,56 @@ svg { width: 22px; height: 22px; flex: none; }
   max-width: calc(100% - 32px);
   text-align: center;
 }
+
+/* Btw-tarief als gesegmenteerde knop */
+.seg {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--fill);
+  border-radius: 11px;
+  padding: 3px;
+  gap: 3px;
+}
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; }
+.seg span {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.seg input:checked + span { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); }
+#f-mixed { margin-top: 8px; }
+.align-end { align-items: end; }
+.align-end .check { min-height: 46px; }
+.calc {
+  background: var(--accent-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.calc:empty { display: none; }
+.calc b { font-variant-numeric: tabular-nums; }
+.calc .why { color: var(--muted); font-size: 14px; }
+
+/* Rapport in het exportscherm */
+.report .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kpi { background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.kpi span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.kpi b { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.kpi small { font-size: 12.5px; color: var(--muted); }
+.kpi small:empty { display: none; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rep-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.rep-table th:not(:first-child), .rep-table td:not(:first-child) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 10px; }
+.rep-table td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.rep-table tr.total td { font-weight: 650; border-bottom: 0; }
+.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.files li { display: flex; flex-direction: column; gap: 1px; word-break: break-word; }
+.files b { font-weight: 650; }
+.badge.cat { background: var(--accent-soft); color: var(--accent); }

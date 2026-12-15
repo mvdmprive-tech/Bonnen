@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Bonnen">
+  <meta name="apple-mobile-web-app-title" content="J'es bonnen">
   <meta name="format-detection" content="telephone=no">
   <meta name="description" content="Bonnen fotograferen, toelichten en als één PDF naar de accountant sturen. Alles blijft op je telefoon.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" type="image/png" href="icon-192.png">
   <link rel="stylesheet" href="app.css">
-  <title>Bonnen</title>
+  <title>J'es bonnen</title>
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -22,7 +22,7 @@
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.4A1.5 1.5 0 0 1 9.85 5h4.3a1.5 1.5 0 0 1 1.25.6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M9.75 4.74 L10.11 2.18 L13.89 2.18 L14.25 4.74 L15.55 5.28 L17.61 3.72 L20.28 6.39 L18.72 8.45 L19.26 9.75 L21.82 10.11 L21.82 13.89 L19.26 14.25 L18.72 15.55 L20.28 17.61 L17.61 20.28 L15.55 18.72 L14.25 19.26 L13.89 21.82 L10.11 21.82 L9.75 19.26 L8.45 18.72 L6.39 20.28 L3.72 17.61 L5.28 15.55 L4.74 14.25 L2.18 13.89 L2.18 10.11 L4.74 9.75 L5.28 8.45 L3.72 6.39 L6.39 3.72 L8.45 5.28 Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -34,7 +34,7 @@
   <!-- Lijst met bonnen -->
   <section id="view-list" class="view">
     <header class="bar main-bar">
-      <h1>Bonnen</h1>
+      <h1>J'es bonnen</h1>
       <div class="bar-actions">
         <button id="btn-reorder" class="text-btn" type="button">Volgorde</button>
         <button id="btn-settings" class="icon-btn" type="button" aria-label="Instellingen"><svg><use href="#i-gear"/></svg></button>
@@ -47,6 +47,7 @@
     <div class="chips" role="group" aria-label="Filter">
       <button type="button" class="chip" data-filter="nonote">Zonder toelichting</button>
       <button type="button" class="chip" data-filter="unsent">Niet verstuurd</button>
+      <button type="button" class="chip" data-filter="nocat">Zonder categorie</button>
     </div>
     <div id="banners" class="banners"></div>
     <div id="reorder-bar" class="reorder-bar" hidden>
@@ -110,10 +111,41 @@
           <textarea id="f-annotation" maxlength="255" rows="3" placeholder="Waarvoor was dit? Bijvoorbeeld: lunch met klant, inkt voor de printer"></textarea>
           <small class="counter"><span id="f-count">0</span>/255 · Inspreken kan met de microfoon op het toetsenbord.</small>
         </label>
+        <label class="field">
+          <span>Kostencategorie</span>
+          <select id="f-category">
+            <option value="">Kies een categorie</option>
+          </select>
+          <small id="f-cat-hint" class="hint-line"></small>
+        </label>
         <div class="row2">
           <label class="field"><span>Datum</span><input id="f-date" type="date"></label>
-          <label class="field"><span>Bedrag (€)</span><input id="f-amount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+          <label class="field"><span>Bedrag incl. btw (€)</span><input id="f-amount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
         </div>
+        <div class="field">
+          <span id="f-vat-label">Btw-tarief</span>
+          <div class="seg" role="radiogroup" aria-labelledby="f-vat-label">
+            <label><input type="radio" name="vatmode" value="21"><span>21%</span></label>
+            <label><input type="radio" name="vatmode" value="9"><span>9%</span></label>
+            <label><input type="radio" name="vatmode" value="0"><span>0%</span></label>
+            <label><input type="radio" name="vatmode" value="mixed"><span>Gemengd</span></label>
+          </div>
+          <div id="f-mixed" class="row2" hidden>
+            <label class="field"><span>Btw 21% (€)</span><input id="f-vat21" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+            <label class="field"><span>Btw 9% (€)</span><input id="f-vat9" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+          </div>
+        </div>
+        <div class="row2 align-end">
+          <label class="field"><span>Zakelijk deel</span>
+            <select id="f-share">
+              <option value="100">100%</option><option value="90">90%</option><option value="80">80%</option><option value="75">75%</option>
+              <option value="70">70%</option><option value="60">60%</option><option value="50">50%</option><option value="40">40%</option>
+              <option value="30">30%</option><option value="25">25%</option><option value="20">20%</option><option value="10">10%</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="f-vatok"><span>Btw terugvragen</span></label>
+        </div>
+        <div id="f-calc" class="calc"></div>
         <label class="field"><span>Winkel of leverancier</span><input id="f-supplier" type="text" maxlength="80" autocomplete="off"></label>
         <p id="f-hint" class="hint-line"></p>
         <div id="f-status" class="status-line"></div>
@@ -148,18 +180,37 @@
           <label class="inline"><input type="radio" name="sel" value="range"><span>Periode</span></label>
           <div class="range"><input type="date" id="sel-from" aria-label="Vanaf"><span>t/m</span><input type="date" id="sel-to" aria-label="Tot en met"></div>
         </div>
-        <label class="check"><input type="checkbox" id="opt-overview"><span>Overzichtspagina vooraan</span></label>
+        <label class="check"><input type="checkbox" id="opt-overview"><span>Overzicht en rapport vooraan in de PDF</span></label>
         <p id="export-summary" class="summary"></p>
         <p id="export-warn" class="warn"></p>
-        <button id="btn-make" class="btn primary wide" type="button">Maak PDF</button>
+      </div>
+      <div class="card report" id="export-report">
+        <h3>Rapport voor de boekhouder</h3>
+        <div class="kpis">
+          <div class="kpi"><span>Terug te vragen btw</span><b id="rep-vat">€ 0,00</b><small id="rep-vat-split"></small></div>
+          <div class="kpi"><span>Fiscaal aftrekbare kosten</span><b id="rep-cost">€ 0,00</b><small id="rep-asset"></small></div>
+        </div>
+        <table class="rep-table" aria-label="Kosten per categorie">
+          <thead><tr><th>Categorie</th><th>Btw terug</th><th>Aftrekbaar</th></tr></thead>
+          <tbody id="rep-cats"></tbody>
+        </table>
+        <p id="rep-warn" class="warn"></p>
+        <p class="muted small">De PDF krijgt dit rapport op de eerste pagina. Daarnaast komt er een Excel-bestand met alle bonnen, de btw per tarief en het aftrekbare deel.</p>
+        <button id="btn-make" class="btn primary wide" type="button">Maak PDF en Excel</button>
       </div>
       <div id="export-result" class="card result" hidden>
-        <h3>PDF klaar</h3>
-        <p id="res-name" class="filename"></p>
-        <p id="res-meta" class="muted"></p>
-        <button id="btn-share" class="btn primary wide" type="button">Delen of bewaren…</button>
+        <h3>Bestanden klaar</h3>
+        <ul class="files">
+          <li><b id="res-name"></b><span id="res-meta" class="muted"></span></li>
+          <li><b id="res-xlsx-name"></b><span id="res-xlsx-meta" class="muted"></span></li>
+        </ul>
+        <button id="btn-share" class="btn primary wide" type="button">Delen of bewaren (PDF en Excel)…</button>
+        <div class="btnrow">
+          <button id="btn-share-pdf" class="btn" type="button">Alleen PDF</button>
+          <button id="btn-share-xlsx" class="btn" type="button">Alleen Excel</button>
+        </div>
         <button id="btn-mark" class="btn wide" type="button">Markeer als verstuurd</button>
-        <p class="muted small">Bewaar deze PDF 7 jaar, bijvoorbeeld in een vaste map in iCloud Drive. Die PDF is het bewijs voor de Belastingdienst; de app is alleen de werkvoorraad.</p>
+        <p class="muted small">Bewaar beide bestanden 7 jaar, bijvoorbeeld in een vaste map in iCloud Drive: kies bij Delen ‘Bewaar in Bestanden’. Datum en tijd staan in de bestandsnaam. Na ‘Markeer als verstuurd’ begint het overzicht van wat nog niet verstuurd is weer bij nul.</p>
       </div>
     </div>
   </section>
@@ -178,6 +229,7 @@
         <label class="check"><input type="checkbox" id="s-overview"><span>Overzichtspagina standaard vooraan in de PDF</span></label>
         <label class="field"><span>Verstuurde bonnen opruimen na</span>
           <select id="s-retention">
+            <option value="0">Afloop van het kwartaal</option>
             <option value="1">1 kwartaal</option><option value="2">2 kwartalen</option><option value="3">3 kwartalen</option><option value="4">4 kwartalen</option>
             <option value="5">5 kwartalen</option><option value="6">6 kwartalen</option><option value="7">7 kwartalen</option><option value="8">8 kwartalen</option>
           </select>
@@ -185,11 +237,36 @@
         <p id="s-retention-hint" class="muted small"></p>
       </div>
       <div class="card">
+        <h3>Belasting</h3>
+        <label class="field"><span>Btw</span>
+          <select id="s-btw">
+            <option value="plichtig">Btw-plichtig: btw terugvragen</option>
+            <option value="kor">Kleineondernemersregeling (KOR)</option>
+            <option value="vrijgesteld">Vrijgesteld van btw</option>
+          </select>
+        </label>
+        <label class="field"><span>Rechtsvorm</span>
+          <select id="s-rechtsvorm">
+            <option value="ib">Eenmanszaak of vof (inkomstenbelasting)</option>
+            <option value="bv">Bv (vennootschapsbelasting)</option>
+          </select>
+        </label>
+        <label class="field"><span>Auto</span>
+          <select id="s-auto">
+            <option value="">Nog niet gekozen</option>
+            <option value="zakelijk">Auto van de zaak</option>
+            <option value="prive">Privéauto (kilometervergoeding)</option>
+          </select>
+        </label>
+        <p class="muted small">Deze keuzes bepalen hoe het rapport de terug te vragen btw en de aftrekbare kosten berekent. Twijfel je, vraag het de boekhouder.</p>
+      </div>
+      <div class="card">
         <h3>Opslag op deze telefoon</h3>
         <p id="s-storage" class="small"></p>
         <button id="s-backup" class="btn wide" type="button">Back-up maken</button>
         <button id="s-backup-share" class="btn primary wide" type="button" hidden>Back-up delen of bewaren…</button>
         <button id="s-restore" class="btn wide" type="button">Back-up terugzetten</button>
+        <button id="s-purge-sent" class="btn danger wide" type="button">Verstuurde bonnen nu verwijderen</button>
         <input id="file-restore" type="file" hidden>
         <p id="s-lastbackup" class="muted small"></p>
       </div>
@@ -197,7 +274,7 @@
         <h3>Zo werkt het</h3>
         <ul class="small plain">
           <li>Bonnen, foto's en gegevens staan alleen op deze telefoon. Er gaat niets naar internet; ook de tekstherkenning gebeurt op de telefoon.</li>
-          <li>Per kwartaal (of wanneer je wilt) maak je één PDF met één bon per pagina, in volgorde van datum, en stuur je die naar de accountant.</li>
+          <li>Per kwartaal (of wanneer je wilt) maak je één PDF met één bon per pagina, in volgorde van datum, plus een Excel-bestand met de btw per tarief en de aftrekbare kosten. Die stuur je naar de boekhouder.</li>
           <li>Die verstuurde PDF is je bewijs: bewaar hem 7 jaar. De app ruimt verstuurde bonnen pas op als je dat bevestigt.</li>
           <li>Nieuwe telefoon? Maak eerst een back-up en zet die op de nieuwe telefoon terug.</li>
         </ul>
@@ -218,6 +295,7 @@
     setTimeout(async function () {
       if (window.__bonnenStarted) return;
       var files = ['app.css', 'app.js', 'db.js', 'imaging.js', 'ocr.js', 'parse.js', 'pdfin.js', 'pdfout.js', 'zip.js',
+        'fiscaal.js', 'xlsx.js', 'rapport.js',
         'sw.js', 'manifest.webmanifest', 'pdf-lib.min.js', 'pdf.min.mjs', 'pdf.worker.min.mjs', 'tesseract.min.js',
         'tesseract-worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'nld.traineddata.gz'];
       var missing = [];

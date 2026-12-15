@@ -265,3 +265,84 @@ export function expiryDate(iso, retention) {
   const m = (idx % 4) * 3;
   return new Date(y, m, 1);
 }
+
+/**
+ * Zoekt btw-bedragen per tarief op een bon of factuur, bijvoorbeeld
+ * 'BTW 9% over 18,96   1,71' of 'BTW 21%  10,50' of een tabel '21% 8,68 41,31 49,99'.
+ * @returns {{vat21: number|null, vat9: number|null, zero: boolean}|null} bedragen in centen
+ */
+export function detectVat(text) {
+  if (!text) return null;
+  const lines = text.split(/\r?\n/);
+  const found = { 21: null, 9: null };
+  let zero = false;
+  lines.forEach((line, li) => {
+    const f = fold(line);
+    const prev = li > 0 ? fold(lines[li - 1]) : '';
+    const ctx = /btw|b\.t\.w|vat|omzetbelasting|tarief/.test(f) || /btw|vat/.test(prev);
+    if (/verlegd|reverse charge|btw\s*0\s?%|0\s?%\s*btw|vrijgesteld van (btw|omzetbelasting)/.test(f)) zero = true;
+    const totalLine = /totaal|total|incl|te betalen|excl/.test(f);
+    for (const rate of [21, 9]) {
+      const re = new RegExp(`(?<![\\d,.])${rate}(?:[,.]0{1,2})?\\s?%`);
+      if (!re.test(line)) continue;
+      const cleaned = line.replace(re, ' ');
+      const amounts = [...cleaned.matchAll(AMOUNT_RE)].map((m) => parseAmount(`${m[1]},${m[2]}`)).filter((a) => a != null && a > 0);
+      if (!amounts.length) continue;
+      let vat = null;
+      // Een bedrag dat precies de btw is over een ander bedrag (excl. of incl. btw) op dezelfde regel.
+      for (const a of amounts) {
+        for (const b of amounts) {
+          if (a >= b) continue;
+          const tol = Math.max(2, Math.round(a * 0.01));
+          if (Math.abs(a - Math.round((b * rate) / 100)) <= tol || Math.abs(a - Math.round((b * rate) / (100 + rate))) <= tol) {
+            vat = a;
+            break;
+          }
+        }
+        if (vat != null) break;
+      }
+      if (vat == null && ctx && !totalLine && amounts.length === 1) vat = amounts[0];
+      if (vat != null && found[rate] == null) found[rate] = vat;
+    }
+  });
+  if (found[21] == null && found[9] == null && !zero) return null;
+  return { vat21: found[21], vat9: found[9], zero };
+}
+
+/** Btw-instelling voor een bon op basis van de herkende btw-regels en het totaal. */
+export function vatFromText(text, totalCents) {
+  const d = detectVat(text);
+  if (!d) return null;
+  const { vat21, vat9, zero } = d;
+  const known = Number.isFinite(totalCents);
+  if (vat21 != null && vat9 != null) return { vatMode: 'mixed', vat21Cents: vat21, vat9Cents: vat9 };
+  if (vat21 != null) {
+    if (!known || Math.abs(Math.round((totalCents * 21) / 121) - vat21) <= 2) return { vatMode: '21' };
+    return { vatMode: 'mixed', vat21Cents: vat21, vat9Cents: 0 };
+  }
+  if (vat9 != null) {
+    if (!known || Math.abs(Math.round((totalCents * 9) / 109) - vat9) <= 2) return { vatMode: '9' };
+    return { vatMode: 'mixed', vat21Cents: 0, vat9Cents: vat9 };
+  }
+  if (zero) return { vatMode: '0' };
+  return null;
+}
+
+const CATEGORY_HINTS = [
+  ['auto', /\b(shell|esso|texaco|tinq|tango|q8|avia|gulf|argos|bp|total ?energies)\b|brandstof|euro ?95|\be10\b|diesel|benzine|\blpg\b|laadpaal|parkeer|parking|q-park|apcoa|wasstraat|carwash|\bapk\b|garage|autoschade|banden/],
+  ['telecom', /\b(kpn|vodafone|odido|t-mobile|ziggo|tele2|simyo|lebara|lycamobile|youfone|hollandsnieuwe)\b|mobiel abonnement|internetabonnement/],
+  ['verzekeringen', /verzekering|assurantie|polis(nummer)?\b|premie/],
+  ['representatie', /restaurant|\bcaf[eé]\b|eetcaf[eé]|lunchroom|brasserie|bistro|pizzeria|trattoria|grand ?caf[eé]|horeca|bediening|fooi|\bbar\b|tafel ?\d/],
+  ['software', /\b(adobe|microsoft|office ?365|google workspace|dropbox|jetbrains|github|canva|zoom\.us|1password|apple\.com\/bill|app store)\b|licentie|software|abonnement .*app/],
+  ['hardware', /\b(laptop|notebook|macbook|ipad|monitor|beeldscherm|toetsenbord|webcam|printer|harde schijf|ssd|usb-c hub|docking ?station)\b/],
+  ['kantoor', /printpapier|papier a4|\bnietjes\b|nietmachine|balpen|\bpennen\b|\bmappen\b|ordner|enveloppen|post-it|plakband|kantoorartikel|inktcartridge|\binkt\b|cartridge|\btoner\b|schrift|notitieblok|staples|office centre|bruna/],
+  ['advies', /advies|consult|accountant|administratiekantoor|notaris|juridisch|belastingadvies/],
+];
+
+/** Voorstel voor de kostencategorie op basis van de tekst van de bon (of leeg). */
+export function suggestCategory(text) {
+  const f = fold(text || '');
+  if (!f.trim()) return '';
+  for (const [id, re] of CATEGORY_HINTS) if (re.test(f)) return id;
+  return '';
+}
