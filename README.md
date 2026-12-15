@@ -1,0 +1,84 @@
+# Bonnen-app
+
+Bonnen en facturen fotograferen of toevoegen, er een toelichting voor de accountant bij zetten en per periode één PDF maken met één bon per pagina. Alles staat op de iPhone zelf; er gaat niets naar een server.
+
+## Wat de app doet
+
+- Een foto maken van een kassabon, of een screenshot of PDF-factuur toevoegen (meerdere tegelijk kan).
+- De bon wordt automatisch uitgesneden. Met de hoeken en randen pas je de uitsnede aan, en je kunt het beeld draaien.
+- De bon wordt opgeslagen in grijstinten, met wit papier en scherpe tekst, en verkleind tot ongeveer 50 à 150 kB. Grote gescande PDF's worden automatisch kleiner gemaakt; PDF's met tekst blijven zoals ze zijn.
+- Tekstherkenning op de telefoon (Nederlands) vult datum, winkel en bedrag in. Alles is aan te passen.
+- Een toelichting van maximaal 255 tekens, ook later toe te voegen. Inspreken kan met de microfoon op het toetsenbord.
+- De lijst staat per kwartaal in volgorde van datum. Met ‘Volgorde’ verschuif je bonnen; ‘Alles op datum’ zet de volgorde terug.
+- Zoeken in toelichting, winkel, bedrag en de tekst op de bon. Twee snelle filters: zonder toelichting en niet verstuurd.
+- ‘Accountant’ maakt één PDF: een overzichtspagina (optioneel), daarna één bon per A4-pagina met behouden verhoudingen, met nummer, datum, winkel, bedrag en de toelichting. Via ‘Delen of bewaren’ stuur je hem met Mail of bewaar je hem in Bestanden.
+- Na het versturen markeer je de bonnen als verstuurd. Verstuurde bonnen die ouder zijn dan 3 kwartalen (instelbaar) ruim je met één tik op. De app vraagt altijd eerst om bevestiging en ruimt nooit iets op dat nog niet verstuurd is.
+- Een back-up is een gewoon ZIP-bestand: de bonnen als JPEG en PDF, de gegevens in `bonnen.json`. Terugzetten kan in de app, bijvoorbeeld op een nieuwe telefoon.
+- Na één keer openen met internet werkt de app ook offline.
+
+## Belangrijk: de bewaarplicht
+
+De app is de werkvoorraad, niet het archief. Het bewijs voor de Belastingdienst is de PDF die naar de accountant gaat. Bewaar die zeven jaar, bijvoorbeeld in een vaste map in iCloud Drive, zoals `Bonnen/2026`.
+
+Wil Helen de papieren bonnen na het scannen weggooien, stem dat dan af met de accountant. Volgens de Belastingdienst mag een scan het origineel vervangen als hij volledig en juist is (ook de achterkant als daar iets relevants op staat) en de hele bewaartermijn leesbaar beschikbaar blijft.
+
+## Online zetten (eenmalig, ongeveer 10 minuten)
+
+De app bestaat uit vaste bestanden en moet via https bereikbaar zijn. Gratis via GitHub Pages:
+
+1. Maak een gratis account op github.com en een nieuwe repository, bijvoorbeeld `bonnen`, met zichtbaarheid Public. GitHub Pages is gratis voor publieke repositories; er staan alleen programmabestanden in, nooit bonnen.
+2. Kies ‘Add file’ → ‘Upload files’ en sleep de inhoud van deze map erin: `index.html`, `sw.js`, `manifest.webmanifest` en de mappen `css`, `js`, `icons`, `vendor` en `licenties`. Kies ‘Commit changes’.
+3. Ga naar Settings → Pages. Kies bij Source ‘Deploy from a branch’, branch `main`, map `/ (root)`, en klik op Save.
+4. Na een paar minuten staat de app op `https://<gebruikersnaam>.github.io/bonnen/`.
+
+Andere mogelijkheden zijn Netlify of Cloudflare Pages (map uploaden), of een eigen webserver met https.
+
+## Installeren op de iPhone
+
+1. Open de link in Safari.
+2. Tik op Deel (het vierkantje met de pijl) → ‘Zet op beginscherm’ → ‘Voeg toe’.
+3. Open de app voortaan via het icoon op het beginscherm, vanaf de eerste bon. De app op het beginscherm heeft een eigen opslag, los van Safari: wat je in Safari invoert, zie je daar niet terug. Verhuizen kan met een back-up.
+4. Open de app één keer met internet. Dan staat alles op de telefoon, ook de tekstherkenning (ongeveer 14 MB), en werkt hij daarna ook offline.
+
+## Werkwijze voor Helen
+
+- Direct na het afrekenen: ‘Foto’, uitsnede controleren, ‘Bewaar’, toelichting typen of inspreken. De toelichting kan ook later.
+- Een digitale bon of factuur: ‘Toevoegen’ en kies uit Foto's (screenshot) of Bestanden (PDF).
+- Eens per kwartaal of per maand: ‘Accountant’, kies ‘Alles wat nog niet verstuurd is’ of een kwartaal, ‘Maak PDF’, dan ‘Delen of bewaren…’ om hem te mailen en nog een keer om hem met ‘Bewaar in Bestanden’ in de archiefmap te zetten. Tik daarna op ‘Markeer als verstuurd’.
+- Eens per maand een back-up: Instellingen → ‘Back-up maken’ → bewaren in Bestanden of iCloud Drive.
+
+## Privacy
+
+Alles blijft op de telefoon. De bonnen staan in de opslag van de app (IndexedDB), de tekstherkenning (Tesseract) draait op het toestel en de PDF wordt op het toestel gemaakt. De app maakt geen verbinding met andere servers; het enige netwerkverkeer is het laden van de app zelf vanaf de eigen site.
+
+## Technische opzet
+
+| Bestand | Rol |
+|---|---|
+| `index.html`, `css/app.css` | Schermen en opmaak |
+| `js/app.js` | Lijst, bijsnijden, detailscherm, volgorde, export, opruimen, back-up |
+| `js/db.js` | Opslag in IndexedDB (stores `items`, `files`, `thumbs`, `settings`) |
+| `js/imaging.js` | Automatisch uitsnijden, draaien, grijstinten, wit papier, JPEG |
+| `js/ocr.js` | Tekstherkenning in een wachtrij (Tesseract.js, Nederlands) |
+| `js/parse.js` | Herkennen van datum, bedrag en winkel; kwartalen en opruimregel |
+| `js/pdfin.js` | PDF's inlezen, tonen en zo nodig verkleinen (pdf.js) |
+| `js/pdfout.js` | De PDF voor de accountant maken (pdf-lib) |
+| `js/zip.js` | Back-up als ZIP (zonder compressie) |
+| `sw.js` | Offline werken en updates |
+| `vendor/` | pdf-lib 1.17.1, pdf.js 6.5.438, Tesseract.js 7.0.0 met core 7.0.0 en de Nederlandse taaldata `4.0.0_best_int` |
+| `licenties/` | Licenties van deze bibliotheken (MIT en Apache 2.0) |
+
+Gegevens per bon (store `items`): `id`, `kind` (`image` of `pdf`), `date` (JJJJ-MM-DD), `supplier`, `amountCents`, `annotation` (maximaal 255 tekens), `text` (herkende tekst), `pos` (volgorde), `exportedAt`, `exportName` en een paar statusvelden. Het bestand zelf staat in `files`, een kleine voorvertoning in `thumbs`.
+
+Opruimregel: een bon blijft staan tot en met het derde kwartaal na het kwartaal van de bon (bij de standaardinstelling van 3). Een bon uit Q1 2027 kan dus vanaf 1 januari 2028 weg, en alleen als hij verstuurd is.
+
+Een nieuwe versie uitrollen: pas de bestanden aan, verhoog `VERSION` in `sw.js` (en voor de weergave in `js/app.js`) en upload. De app meldt dan ‘Er is een nieuwe versie’ met de knop ‘Vernieuwen’.
+
+Lokaal testen: start `python3 -m http.server 8000` in deze map en open `http://localhost:8000`.
+
+## Bekende beperkingen
+
+- Er is geen automatische perspectiefcorrectie. Fotografeer de bon recht van boven, het liefst op een donkere ondergrond; dan werkt het automatische uitsnijden het best.
+- Tekstherkenning is een hulpmiddel. Controleer datum en bedrag; logo's en sterk vervaagde bonnen worden niet altijd goed gelezen.
+- PDF's met een wachtwoord kunnen niet worden ingelezen. Maak daarvan een screenshot.
+- De app is getest in Chrome op het schermformaat van een iPhone 13, niet op een echte iPhone. Probeer camera, tekstherkenning en delen via Mail eerst zelf op de iPhone voordat Helen hem in gebruik neemt.
