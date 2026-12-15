@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Bonnen">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="Bonnen fotograferen, toelichten en als één PDF naar de accountant sturen. Alles blijft op je telefoon.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+  <title>Bonnen</title>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.4A1.5 1.5 0 0 1 9.85 5h4.3a1.5 1.5 0 0 1 1.25.6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 1.5 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M4 4v5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 9a8 8 0 1 0-1.5 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  </svg>
+
+  <!-- Lijst met bonnen -->
+  <section id="view-list" class="view">
+    <header class="bar main-bar">
+      <h1>Bonnen</h1>
+      <div class="bar-actions">
+        <button id="btn-reorder" class="text-btn" type="button">Volgorde</button>
+        <button id="btn-settings" class="icon-btn" type="button" aria-label="Instellingen"><svg><use href="#i-gear"/></svg></button>
+      </div>
+    </header>
+    <div class="search">
+      <svg aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="search" type="search" placeholder="Zoek op winkel, bedrag, tekst of toelichting" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Zoeken">
+    </div>
+    <div class="chips" role="group" aria-label="Filter">
+      <button type="button" class="chip" data-filter="nonote">Zonder toelichting</button>
+      <button type="button" class="chip" data-filter="unsent">Niet verstuurd</button>
+    </div>
+    <div id="banners" class="banners"></div>
+    <div id="reorder-bar" class="reorder-bar" hidden>
+      <span>Verschuif bonnen met de pijltjes.</span>
+      <button id="btn-sortdate" class="text-btn" type="button">Alles op datum</button>
+    </div>
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty" hidden>
+      <div class="empty-art" aria-hidden="true"></div>
+      <p class="big">Nog geen bonnen</p>
+      <p>Maak een foto van een bon, of voeg een PDF-factuur of screenshot toe.</p>
+    </div>
+    <nav class="actions">
+      <button id="btn-camera" class="act primary" type="button"><svg><use href="#i-camera"/></svg><span>Foto</span></button>
+      <button id="btn-add" class="act" type="button"><svg><use href="#i-plus"/></svg><span>Toevoegen</span></button>
+      <button id="btn-export" class="act" type="button"><svg><use href="#i-send"/></svg><span>Accountant</span></button>
+    </nav>
+    <input id="file-camera" type="file" accept="image/*" capture="environment" hidden>
+    <input id="file-add" type="file" accept="image/*,application/pdf,.pdf" multiple hidden>
+  </section>
+
+  <!-- Bijsnijden -->
+  <section id="view-crop" class="view overlay dark" hidden aria-labelledby="crop-title">
+    <header class="bar">
+      <button id="crop-cancel" class="text-btn" type="button">Annuleren</button>
+      <h2 id="crop-title">Bijsnijden</h2>
+      <button id="crop-save" class="text-btn strong" type="button">Bewaar</button>
+    </header>
+    <div id="crop-stage" class="crop-stage">
+      <div id="crop-wrap" class="crop-wrap">
+        <canvas id="crop-canvas"></canvas>
+        <div id="crop-rect" class="crop-rect">
+          <span class="h c" data-h="tl"></span><span class="h c" data-h="tr"></span>
+          <span class="h c" data-h="bl"></span><span class="h c" data-h="br"></span>
+          <span class="h e" data-h="tm"></span><span class="h e" data-h="bm"></span>
+          <span class="h e" data-h="ml"></span><span class="h e" data-h="mr"></span>
+        </div>
+      </div>
+    </div>
+    <p class="crop-hint">Sleep de hoeken of randen naar de rand van de bon.</p>
+    <footer class="crop-tools">
+      <button id="crop-rotl" class="tool" type="button" aria-label="Linksom draaien"><svg><use href="#i-rotl"/></svg></button>
+      <button id="crop-auto" class="tool text" type="button">Automatisch</button>
+      <button id="crop-full" class="tool text" type="button">Hele foto</button>
+      <button id="crop-rotr" class="tool" type="button" aria-label="Rechtsom draaien"><svg><use href="#i-rotr"/></svg></button>
+    </footer>
+  </section>
+
+  <!-- Eén bon -->
+  <section id="view-detail" class="view overlay" hidden aria-labelledby="detail-title">
+    <header class="bar">
+      <button id="detail-back" class="text-btn" type="button">‹ Bonnen</button>
+      <h2 id="detail-title">Bon</h2>
+      <button id="detail-done" class="text-btn strong" type="button">Klaar</button>
+    </header>
+    <div class="scroll">
+      <div id="detail-preview" class="preview" title="Tik om in of uit te zoomen"></div>
+      <form id="detail-form" class="form" autocomplete="off" onsubmit="return false">
+        <label class="field">
+          <span>Toelichting voor de accountant</span>
+          <textarea id="f-annotation" maxlength="255" rows="3" placeholder="Waarvoor was dit? Bijvoorbeeld: lunch met klant, inkt voor de printer"></textarea>
+          <small class="counter"><span id="f-count">0</span>/255 · Inspreken kan met de microfoon op het toetsenbord.</small>
+        </label>
+        <div class="row2">
+          <label class="field"><span>Datum</span><input id="f-date" type="date"></label>
+          <label class="field"><span>Bedrag (€)</span><input id="f-amount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+        </div>
+        <label class="field"><span>Winkel of leverancier</span><input id="f-supplier" type="text" maxlength="80" autocomplete="off"></label>
+        <p id="f-hint" class="hint-line"></p>
+        <div id="f-status" class="status-line"></div>
+        <div class="btnrow">
+          <button type="button" id="f-up" class="btn"><svg><use href="#i-up"/></svg> Eerder</button>
+          <button type="button" id="f-down" class="btn"><svg><use href="#i-down"/></svg> Later</button>
+        </div>
+        <details class="ocr">
+          <summary>Herkende tekst</summary>
+          <pre id="f-text"></pre>
+          <button type="button" id="f-reocr" class="btn">Opnieuw lezen</button>
+        </details>
+        <button type="button" id="f-delete" class="btn danger wide">Bon verwijderen</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Naar de accountant -->
+  <section id="view-export" class="view overlay" hidden aria-labelledby="export-title">
+    <header class="bar">
+      <button id="export-close" class="text-btn" type="button">‹ Bonnen</button>
+      <h2 id="export-title">Naar de accountant</h2>
+      <span class="bar-spacer"></span>
+    </header>
+    <div class="scroll">
+      <div class="card">
+        <h3>Welke bonnen?</h3>
+        <label class="choice"><input type="radio" name="sel" value="unsent" checked><span>Alles wat nog niet verstuurd is <b id="cnt-unsent"></b></span></label>
+        <label class="choice"><input type="radio" name="sel" value="quarter"><span>Kwartaal</span><select id="sel-quarter" aria-label="Kwartaal"></select></label>
+        <label class="choice"><input type="radio" name="sel" value="month"><span>Maand</span><select id="sel-month" aria-label="Maand"></select></label>
+        <div class="choice">
+          <label class="inline"><input type="radio" name="sel" value="range"><span>Periode</span></label>
+          <div class="range"><input type="date" id="sel-from" aria-label="Vanaf"><span>t/m</span><input type="date" id="sel-to" aria-label="Tot en met"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="opt-overview"><span>Overzichtspagina vooraan</span></label>
+        <p id="export-summary" class="summary"></p>
+        <p id="export-warn" class="warn"></p>
+        <button id="btn-make" class="btn primary wide" type="button">Maak PDF</button>
+      </div>
+      <div id="export-result" class="card result" hidden>
+        <h3>PDF klaar</h3>
+        <p id="res-name" class="filename"></p>
+        <p id="res-meta" class="muted"></p>
+        <button id="btn-share" class="btn primary wide" type="button">Delen of bewaren…</button>
+        <button id="btn-mark" class="btn wide" type="button">Markeer als verstuurd</button>
+        <p class="muted small">Bewaar deze PDF 7 jaar, bijvoorbeeld in een vaste map in iCloud Drive. Die PDF is het bewijs voor de Belastingdienst; de app is alleen de werkvoorraad.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Instellingen -->
+  <section id="view-settings" class="view overlay" hidden aria-labelledby="settings-title">
+    <header class="bar">
+      <button id="settings-close" class="text-btn" type="button">‹ Bonnen</button>
+      <h2 id="settings-title">Instellingen</h2>
+      <span class="bar-spacer"></span>
+    </header>
+    <div class="scroll">
+      <div class="card">
+        <label class="field"><span>Naam bovenaan het overzicht</span><input id="s-name" type="text" maxlength="60" placeholder="Bijvoorbeeld de naam van het bedrijf"></label>
+        <label class="check"><input type="checkbox" id="s-gray"><span>Nieuwe bonnen in grijstinten opslaan (kleiner bestand)</span></label>
+        <label class="check"><input type="checkbox" id="s-overview"><span>Overzichtspagina standaard vooraan in de PDF</span></label>
+        <label class="field"><span>Verstuurde bonnen opruimen na</span>
+          <select id="s-retention">
+            <option value="1">1 kwartaal</option><option value="2">2 kwartalen</option><option value="3">3 kwartalen</option><option value="4">4 kwartalen</option>
+            <option value="5">5 kwartalen</option><option value="6">6 kwartalen</option><option value="7">7 kwartalen</option><option value="8">8 kwartalen</option>
+          </select>
+        </label>
+        <p id="s-retention-hint" class="muted small"></p>
+      </div>
+      <div class="card">
+        <h3>Opslag op deze telefoon</h3>
+        <p id="s-storage" class="small"></p>
+        <button id="s-backup" class="btn wide" type="button">Back-up maken</button>
+        <button id="s-backup-share" class="btn primary wide" type="button" hidden>Back-up delen of bewaren…</button>
+        <button id="s-restore" class="btn wide" type="button">Back-up terugzetten</button>
+        <input id="file-restore" type="file" hidden>
+        <p id="s-lastbackup" class="muted small"></p>
+      </div>
+      <div class="card">
+        <h3>Zo werkt het</h3>
+        <ul class="small plain">
+          <li>Bonnen, foto's en gegevens staan alleen op deze telefoon. Er gaat niets naar internet; ook de tekstherkenning gebeurt op de telefoon.</li>
+          <li>Per kwartaal (of wanneer je wilt) maak je één PDF met één bon per pagina, in volgorde van datum, en stuur je die naar de accountant.</li>
+          <li>Die verstuurde PDF is je bewijs: bewaar hem 7 jaar. De app ruimt verstuurde bonnen pas op als je dat bevestigt.</li>
+          <li>Nieuwe telefoon? Maak eerst een back-up en zet die op de nieuwe telefoon terug.</li>
+        </ul>
+        <p id="s-version" class="muted small"></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="busy" class="busy" hidden><div class="spinner" aria-hidden="true"></div><p id="busy-text">Bezig…</p></div>
+  <div id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-text">
+    <div class="modal-card"><p id="modal-text"></p><div class="modal-btns"><button id="modal-cancel" class="btn" type="button">Annuleren</button><button id="modal-ok" class="btn primary" type="button">OK</button></div></div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p style="padding:2rem">Deze app heeft JavaScript nodig.</p></noscript>
+</body>
+</html>
